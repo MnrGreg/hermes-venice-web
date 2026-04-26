@@ -1,0 +1,12 @@
+name: venice-web
+version: 1.0.0
+description: Full replacement for Hermes web tools using Venice AI (search + scrape). Private, fast, low-cost.
+author: mnrGreg
+provides_tools:
+  - venice_web_search
+  - venice_web_scrape
+requires_env:
+  - name: VENICE_API_KEY
+    description: Venice AI API key (get at venice.ai)
+    url: https://venice.ai
+    secret: true
