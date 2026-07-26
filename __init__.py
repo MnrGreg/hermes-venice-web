@@ -1,19 +1,6 @@
-import logging
-from . import schemas, tools
+from .provider import VeniceWebSearchProvider
 
-logger = logging.getLogger(__name__)
 
-def register(ctx):
-    ctx.register_tool(
-        name="venice_web_search",
-        toolset="venice_web",
-        schema=schemas.VENICE_WEB_SEARCH,
-        handler=tools.venice_web_search,
-    )
-    ctx.register_tool(
-        name="venice_web_scrape",
-        toolset="venice_web",
-        schema=schemas.VENICE_WEB_SCRAPE,
-        handler=tools.venice_web_scrape,
-    )
-    logger.info("✅ Venice Web plugin loaded (search + scrape)")
+def register(ctx) -> None:
+    """Plugin entry point — registers Venice as a web search/extract backend."""
+    ctx.register_web_search_provider(VeniceWebSearchProvider())
