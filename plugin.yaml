@@ -1,5 +1,5 @@
 name: web-venice
-version: 2.0.0
+version: 2.0.1
 description: "Venice AI web search + extract — privacy-first, zero data retention, $0.01/request."
 author: mnrGreg
 kind: backend
