@@ -29,6 +29,29 @@ logger = logging.getLogger(__name__)
 _BASE_URL = "https://api.venice.ai/api/v1/augment"
 
 
+def _title_from_markdown(markdown: str) -> str:
+    """Title from markdown — prefers the first real H1, ignoring promo/banner lines.
+
+    Venice /scrape returns no title field, so the document's own heading is the best
+    signal. A page's first prose line is often a promo banner ("Black Friday: 50% off…"),
+    so headings win when one exists within the first stretch of the document.
+    """
+    lines = [line.strip() for line in (markdown or "").splitlines()[:60]]
+    for stripped in lines:
+        if stripped.startswith("# "):
+            text = stripped[2:].strip()
+            if text:
+                return text[:200]
+    for stripped in lines:
+        if stripped.startswith("#"):
+            text = stripped.lstrip("#").strip()
+            if text:
+                return text[:200]
+        elif stripped and not stripped.startswith(("!", "[", "|", ">")):
+            return stripped[:200]
+    return ""
+
+
 class VeniceWebSearchProvider(WebSearchProvider):
     """Privacy-focused search + extract via Venice AI /augment endpoints.
 
@@ -120,19 +143,34 @@ class VeniceWebSearchProvider(WebSearchProvider):
 
         return {"success": True, "data": {"web": web_results}}
 
-    def extract(self, urls: List[str], **kwargs: Any) -> Dict[str, Any]:
+    def extract(self, urls: List[str], **kwargs: Any) -> List[Dict[str, Any]]:
+        """Return a BARE list of per-URL result dicts.
+
+        Hermes core (tools/web_tools_extract.py:_fetch_with_rescue) iterates the return
+        value directly, so a {"success":…, "data":[…]} envelope makes it iterate dict
+        keys and die with "'str' object has no attribute 'get'". Envelope removed.
+        """
         import httpx
 
         api_key = os.environ.get("VENICE_API_KEY", "")
         if not api_key:
-            return {"success": False, "error": "VENICE_API_KEY is not set"}
+            return [
+                {
+                    "url": url,
+                    "title": "",
+                    "content": "",
+                    "raw_content": "",
+                    "error": "VENICE_API_KEY is not set",
+                }
+                for url in urls
+            ]
 
         results = []
         for url in urls:
             result = self._scrape_single(httpx, api_key, url)
             results.append(result)
 
-        return {"success": True, "data": results}
+        return results
 
     def _scrape_single(self, httpx: Any, api_key: str, url: str) -> Dict[str, Any]:
         try:
@@ -177,12 +215,14 @@ class VeniceWebSearchProvider(WebSearchProvider):
             }
 
         # Venice wraps under "data" key in some responses
-        payload = data.get("data", data)
-        content = payload.get("content", "")
+        payload = data.get("data", data) if isinstance(data, dict) else {}
+        if not isinstance(payload, dict):
+            payload = {}
+        content = payload.get("content", "") or ""
 
         return {
             "url": payload.get("url", url),
-            "title": "",
+            "title": payload.get("title", "") or _title_from_markdown(content),
             "content": content,
             "raw_content": content,
         }
